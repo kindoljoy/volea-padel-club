@@ -64,18 +64,25 @@ Semua mutasi `POST` JSON, wajib same-origin (kecuali webhook). Respons `{ ok, da
 | `admin/payments/:id/refund` | manajer | Refund penuh/sebagian |
 | `dev/payments/:id/simulate`, `dev/reset` | hanya `DEMO_MODE=1` | Simulator webhook bertanda tangan, reset data demo |
 
-## Deploy ke Cloudflare Workers (belum dijalankan)
+## Cloudflare Workers (vinext + D1)
 
-Langkah yang direncanakan, sesuai panduan Cloudflare (vinext):
+```bash
+npm run dev:vinext     # http://localhost:3001 — workerd + D1 lokal (sama persis dengan produksi)
+npm run build:vinext   # build Worker
+npx cf auth login      # sekali saja, lewat browser
+npm run deploy:vinext  # build + deploy; D1 "volea" dibuat otomatis pada deploy pertama
+```
 
-1. `npx vinext check`, lalu `npx vinext init --platform=cloudflare --cdn-cache=none --data-cache=none --image-optimization=none --no-prerender`.
-2. Buat database: `npx wrangler d1 create volea`, lalu terapkan migrasi: `npx wrangler d1 migrations apply volea --remote`.
-3. Di `cloudflare.config.ts`, tambahkan binding `DB` (D1), `EMAIL` (send_email), vars di atas, dan secret `MIDTRANS_SERVER_KEY`.
-4. Entry Worker kustom yang memanggil `bindWorkerEnv(env)` (dari `src/server/env.ts`) sebelum meneruskan request ke
-   `vinext/server/fetch-handler`, dan handler `scheduled` yang menjalankan `runCron(await sql(), Date.now(), true)`
-   dengan Cron Trigger `* * * * *`.
-5. Atur URL notifikasi di dashboard Midtrans ke `https://<domain>/api/webhooks/midtrans`.
-6. Buat akun staf/manajer asli (password + secret TOTP) dan set `DEMO_MODE=0`.
+- `cloudflare.config.ts`: binding `DB` (D1), vars `DEMO_MODE`, `PAYMENT_MODE`, `MAIL_MODE`.
+- `vite.config.ts` mengarahkan `@/server/platform` ke `src/server/platform.workers.ts` (D1 dari
+  `cloudflare:workers`); `next dev` tetap memakai `src/server/platform.ts` (SQLite lokal).
+- Skema dari `migrations/` diterapkan Worker sendiri saat request pertama, dicatat di tabel
+  `d1_migrations` (format sama dengan `cf d1 migrations apply`). Database kosong diisi data demo.
+- Seed demo memakai INSERT multi-baris (~35 statement) agar muat dalam batas D1 paket gratis.
+- Untuk produksi sungguhan: `DEMO_MODE` "0", `PAYMENT_MODE` "midtrans" + secret `MIDTRANS_SERVER_KEY`,
+  `MAIL_MODE` "cloudflare" + binding `EMAIL`, akun staf/manajer asli, URL notifikasi Midtrans
+  `https://<domain>/api/webhooks/midtrans`.
+- Belum ada Cron Trigger: hold kedaluwarsa dan no-show diproses saat ada request (cukup untuk demo).
 
 ## Catatan & yang belum
 

@@ -1,17 +1,11 @@
-// Server configuration. On Workers, call `bindWorkerEnv(env)` from the entry so
-// vars/secrets/bindings are read from the Worker env; locally process.env is used.
-import { bindD1 } from "./sql";
-
-type EnvBag = Record<string, unknown>;
-const g = globalThis as unknown as { __voleaEnv?: EnvBag };
-
-export function bindWorkerEnv(env: EnvBag) {
-  g.__voleaEnv = env;
-  if (env.DB) bindD1(env.DB as Parameters<typeof bindD1>[0]);
-}
+// Server configuration: vars/secrets/bindings come from the Worker env on Cloudflare
+// (see ./platform.workers.ts) and from process.env under Node (`next dev`).
+import { platformEnv } from "@/server/platform";
 
 function raw(name: string): unknown {
-  return g.__voleaEnv?.[name] ?? process.env[name];
+  const v = platformEnv()?.[name];
+  if (v !== undefined) return v;
+  return typeof process !== "undefined" ? process.env?.[name] : undefined;
 }
 
 export function str(name: string, fallback = ""): string {
@@ -20,10 +14,17 @@ export function str(name: string, fallback = ""): string {
 }
 
 export function binding<T>(name: string): T | undefined {
-  return g.__voleaEnv?.[name] as T | undefined;
+  return platformEnv()?.[name] as T | undefined;
 }
 
-const isProd = () => process.env.NODE_ENV === "production";
+const isProd = () => {
+  try {
+    // Statically replaced by Next and Vite at build time.
+    return process.env.NODE_ENV === "production";
+  } catch {
+    return true;
+  }
+};
 
 export const config = {
   /** Sandbox helpers: webhook simulator, demo data reset, OTP shown on screen. Off unless explicitly enabled in production. */

@@ -15,7 +15,7 @@ const emit = () => listeners.forEach((l) => l());
 
 export function refresh(): Promise<void> {
   loading ??= fetch("/api/state", { cache: "no-store", credentials: "same-origin" })
-    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+    .then((r) => (r.ok ? (r.json() as Promise<Db>) : Promise.reject(new Error(String(r.status)))))
     .then((d: Db) => {
       state = d;
       emit();
